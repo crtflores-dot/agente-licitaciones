@@ -2,6 +2,8 @@
 import os
 import requests
 from dotenv import load_dotenv
+import json
+import time
 
 # Cargar las variables del archivo .env
 load_dotenv()
@@ -11,6 +13,30 @@ ticket = os.getenv("MERCADOPUBLICO_TICKET")
 
 if not ticket:
     raise ValueError("No se encontró el ticket de acceso en el archivo .env")
+
+
+def cargar_contador():
+
+    with open("data/contador_api.json", "r", encoding="utf-8") as archivo:
+
+        contador = json.load(archivo)
+
+    return contador
+
+def guardar_contador(contador):
+
+    with open("data/contador_api.json", "w", encoding="utf-8") as archivo:
+
+        json.dump(contador, archivo, indent=4)
+
+
+def registrar_solicitud():
+
+    contador = cargar_contador()
+
+    contador["solicitudes"] += 1
+
+    guardar_contador(contador)
 
 
 def consultar_licitacion(codigo):
@@ -25,6 +51,11 @@ def consultar_licitacion(codigo):
     }
 
     try:
+
+        time.sleep(2)
+
+
+        registrar_solicitud()
         # Enviar solicitud a la API
         respuesta = requests.get(
             url,
@@ -56,6 +87,7 @@ def consultar_licitacion(codigo):
 
 def extraer_informacion(licitacion):
 
+
     informacion = {
         "codigo": licitacion["CodigoExterno"],
         "nombre": licitacion["Nombre"],
@@ -63,8 +95,12 @@ def extraer_informacion(licitacion):
         "organismo": licitacion["Comprador"]["NombreOrganismo"],
         "comuna": licitacion["Comprador"]["ComunaUnidad"],
         "monto": licitacion["MontoEstimado"],
+        "visibilidad_monto": licitacion["VisibilidadMonto"],
+        "tipo_estimacion": licitacion["Estimacion"],
         "fecha_cierre": licitacion["Fechas"]["FechaCierre"]
     }
+
+    
 
     return informacion
 
@@ -110,8 +146,13 @@ def filtrar_licitaciones(licitaciones, comuna, monto_maximo):
 
     for licitacion in licitaciones:
 
+        monto = licitacion["monto"]
+
+        if monto is None:
+            continue
+
         if (licitacion["comuna"].lower() == comuna.lower()
-                and licitacion["monto"] <= monto_maximo):
+                and monto <= monto_maximo):
 
             licitaciones_filtradas.append(licitacion)
 
@@ -128,6 +169,11 @@ def consultar_licitaciones_por_fecha(fecha):
     }
 
     try:
+
+
+        time.sleep(2)
+
+        registrar_solicitud()
         respuesta = requests.get(
             url,
             params=parametros,
@@ -159,6 +205,9 @@ def obtener_detalles_por_fecha(fecha):
 
     licitaciones = consultar_licitaciones_por_fecha(fecha)
 
+    if licitaciones is None:
+        return None 
+
     detalles = []
 
     for licitacion in licitaciones:
@@ -170,16 +219,26 @@ def obtener_detalles_por_fecha(fecha):
         if resultado is None:
             print("No se pudieron obtener los detalles de:", codigo)
             continue
-
-        resultado = consultar_licitacion(codigo)
-
-        if resultado is None:
-            print("No se pudieron obtener los detalles de:", codigo)
-            continue
-
         detalles.extend(resultado)
 
     return detalles
+
+
+def filtrar_por_monto(licitaciones, monto_maximo):
+
+    filtradas = []
+
+    for licitacion in licitaciones:
+
+        monto = licitacion["monto"]
+
+        if monto is None:
+            continue
+
+        if monto <= monto_maximo:
+            filtradas.append(licitacion)
+
+    return filtradas
 
 
 
@@ -197,3 +256,40 @@ if resultado:
 
 else:
     print("No se encontraron licitaciones.")
+
+contador = cargar_contador()
+
+print(contador)
+print("Solicitudes:", contador["solicitudes"])
+
+licitaciones_procesadas = procesar_licitaciones(resultado)
+
+resultado_monto = filtrar_por_monto(licitaciones_procesadas, 15000000)
+
+print("LICITACIONES QUE CUMPLEN EL MONTO:")
+
+for licitacion in resultado_monto:
+    print(licitacion["codigo"], licitacion["monto"])
+
+resultado_comuna = filtrar_por_comuna(
+    licitaciones_procesadas,
+    "Punta Arenas"
+)
+
+print("LICITACIONES DE PUNTA ARENAS:")
+
+for licitacion in resultado_comuna:
+    print(licitacion["codigo"], licitacion["comuna"])
+
+
+resultado_combinado = filtrar_licitaciones(
+    licitaciones_procesadas,
+    "Punta Arenas",
+    15000000
+)
+
+print("LICITACIONES QUE CUMPLEN AMBOS FILTROS:")
+
+for licitacion in resultado_combinado:
+    print(licitacion["codigo"], licitacion["comuna"], licitacion["monto"])
+
