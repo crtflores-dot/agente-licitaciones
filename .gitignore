@@ -223,4 +223,5 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Datos generados durante la ejecución
-data/
+data/*
+!data/rubros.json
