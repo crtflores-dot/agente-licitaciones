@@ -1,5 +1,6 @@
 
 import consultar_licitacion as modulo
+import api
 import requests
 
 
@@ -35,7 +36,7 @@ def simular_fallo(url, parametros):
 # PRUEBAS CONSULTAR POR CÓDIGO
 # =====================================
 
-modulo.realizar_solicitud = simular_solicitud
+api.realizar_solicitud = simular_solicitud
 
 respuesta_simulada = RespuestaPrueba({
     "Listado": [{"CodigoExterno": "1111-1-LE26"}]
@@ -62,7 +63,7 @@ respuesta_simulada = RespuestaPrueba(
 )
 print("CASO 5:", modulo.consultar_licitacion("1111-1-LE26"))
 
-modulo.realizar_solicitud = simular_fallo
+api.realizar_solicitud = simular_fallo
 print("CASO 6:", modulo.consultar_licitacion("1111-1-LE26"))
 
 
@@ -70,7 +71,7 @@ print("CASO 6:", modulo.consultar_licitacion("1111-1-LE26"))
 # PRUEBAS CONSULTAR POR FECHA
 # =====================================
 
-modulo.realizar_solicitud = simular_solicitud
+api.realizar_solicitud = simular_solicitud
 
 respuesta_simulada = RespuestaPrueba({
     "Listado": [
@@ -100,7 +101,7 @@ respuesta_simulada = RespuestaPrueba(
 )
 print("FECHA CASO 5:", modulo.consultar_licitaciones_por_fecha("21122026"))
 
-modulo.realizar_solicitud = simular_fallo
+api.realizar_solicitud = simular_fallo
 print("FECHA CASO 6:", modulo.consultar_licitaciones_por_fecha("21122026"))
 
 
