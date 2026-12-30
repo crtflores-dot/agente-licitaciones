@@ -1,10 +1,10 @@
-
 import os
+import sys
 import requests
 from dotenv import load_dotenv
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 import re
 import unicodedata
 
@@ -155,16 +155,19 @@ def realizar_solicitud(url, parametros):
             registrar_solicitud("fallida")
 
 
-            if respuesta.status_code == 429:
-                print("Se alcanzó el límite de solicitudes.")
+            estado = respuesta.status_code
+
+            # 429: límite de solicitudes. 500 a 504: falla del servidor.
+            if estado in (429, 500, 502, 503, 504):
+                print(f"Error HTTP {estado} (intento {intentos} de 3)")
 
                 if intentos < 3:
-                    print("Esperando 2 segundos...")
-                    time.sleep(2)
-                    print("Reintentando solicitud...")
+                    espera = intentos * 3
+                    print(f"Reintentando en {espera} segundos...")
+                    time.sleep(espera)
 
             else:
-                print("Error HTTP:", respuesta.status_code)
+                print("Error HTTP:", estado)
                 return None
 
         except requests.exceptions.Timeout:
@@ -277,6 +280,11 @@ def extraer_informacion(licitacion):
 
     informacion["productos"] = [
         f"{i.get('NombreProducto') or ''} {i.get('Categoria') or ''}"
+        for i in (listado or []) if isinstance(i, dict)
+    ]
+
+    informacion["codigos"] = [
+        str(i.get("CodigoProducto") or "")
         for i in (listado or []) if isinstance(i, dict)
     ]
 
@@ -424,14 +432,24 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
     if licitaciones is None:
         return None
 
-    publicadas = [
-        l for l in licitaciones
-        if isinstance(l, dict) and l.get("CodigoEstado") == 5
-    ]
+    # Ordenadas por código, para revisar siempre las mismas primero
+    publicadas = sorted(
+        (
+            l for l in licitaciones
+            if isinstance(l, dict) and l.get("CodigoEstado") == 5
+        ),
+        key=lambda l: str(l.get("CodigoExterno") or "")
+    )
+
+    seleccion = publicadas[:maximo]
+    guardadas = sum(1 for l in seleccion if l.get("CodigoExterno") in cache)
+
+    print("Publicadas en la lista:", len(publicadas))
+    print("A revisar:", len(seleccion), "| ya descargadas:", guardadas)
 
     detalles = []
 
-    for licitacion in publicadas[:maximo]:
+    for numero, licitacion in enumerate(seleccion, start=1):
 
         codigo = licitacion.get("CodigoExterno")
 
@@ -439,6 +457,7 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
             continue
 
         if codigo not in cache:
+            print(f"Descargando {numero} de {len(seleccion)}: {codigo}")
             resultado = consultar_licitacion(codigo)
             time.sleep(3)
 
@@ -449,8 +468,12 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
             cache[codigo] = resultado
             os.makedirs("data", exist_ok=True)
 
-            with open(ruta, "w", encoding="utf-8") as archivo:
+            # Se escribe aparte y luego se reemplaza: si cortas el
+            # programa, el archivo anterior no queda dañado
+            with open(ruta + ".tmp", "w", encoding="utf-8") as archivo:
                 json.dump(cache, archivo, ensure_ascii=False)
+
+            os.replace(ruta + ".tmp", ruta)
 
         detalles.extend(cache[codigo])
 
@@ -474,6 +497,16 @@ PERFIL = {
         "reparacion",
         "habilitacion",
         "remodelacion",
+    ],
+
+    "prefijos": [
+        "561017",  # Muebles de oficina
+        "561115",  # Estaciones de trabajo y muebles para oficina
+        "561117",  # Muebles, escritorios y sistemas no modulares
+        "561118",  # Muebles independientes
+        "301619",  # Carpintería de terminaciones
+        "721016",  # Revestimientos de techos, paredes o metalistería
+        "721019",  # Acabados de interiores
     ],
 }
 
@@ -501,11 +534,29 @@ def coincidencias(licitacion, perfil, lista="palabras_clave"):
     ]
 
 
+def coincide_rubro(licitacion, perfil):
+
+    prefijos = set(perfil.get("prefijos", []))
+
+    return [
+        codigo for codigo in licitacion["codigos"]
+        if codigo[:6] in prefijos
+    ]
+
 
 if __name__ == "__main__":
 
-    resultado = obtener_detalles_por_fecha("18122026", maximo=20)
+    # Usa la fecha indicada (ddmmaaaa) o, si no hay, la de ayer
+    if len(sys.argv) > 1:
+        fecha = sys.argv[1]
+    else:
+        fecha = (date.today() - timedelta(days=1)).strftime("%d%m%Y")
 
+    print("FECHA CONSULTADA:", fecha)
+
+    maximo = int(sys.argv[2]) if len(sys.argv) > 2 else 50
+
+    resultado = obtener_detalles_por_fecha(fecha, maximo=maximo)
     if resultado is not None:
 
         print("TOTAL DE LICITACIONES:", len(resultado))
@@ -524,9 +575,11 @@ if __name__ == "__main__":
         claves = coincidencias(licitacion, PERFIL)
         dudas = coincidencias(licitacion, PERFIL, "palabras_duda")
 
-        if claves:
+        rubros = coincide_rubro(licitacion, PERFIL)
+
+        if claves and rubros:
             etiqueta = "SIRVE"
-        elif dudas:
+        elif claves or rubros:
             etiqueta = "REVISAR"
         else:
             continue
@@ -536,7 +589,8 @@ if __name__ == "__main__":
             monto = "por verificar"
 
         print(f"\n[{etiqueta}]", licitacion["codigo"], licitacion["nombre"])
-        print("  Coincide en:", claves + dudas)
+        print("  Palabras:", claves + dudas)
+        print("  Rubros:", rubros)
         print("  Comuna compradora:", licitacion["comuna"])
         print("  Monto:", monto, licitacion["moneda"])
 

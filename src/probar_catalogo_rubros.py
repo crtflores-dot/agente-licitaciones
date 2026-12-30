@@ -1,4 +1,4 @@
-from src.catalogo_rubros import (
+from catalogo_rubros import (
     cargar_catalogo,
     buscar_por_codigo,
     buscar_por_prefijo,

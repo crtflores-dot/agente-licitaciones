@@ -458,3 +458,49 @@ Se deberá construir y validar una relación entre las actividades que seleccion
 El análisis de clasificación deberá considerar los productos individuales de cada licitación, sin asumir que todos pertenecen a una misma categoría.
 
 **Limitación:** las pruebas realizadas permiten comprobar las categorías de las licitaciones consultadas, pero todavía no explican por qué Mercado Público asocia las cuatro rutas a la actividad seleccionada.
+
+
+## Estado actualizado del desarrollo
+
+Al 29 de diciembre de 2026, el proyecto cuenta con una base técnica funcional para consultar licitaciones de Mercado Público, recuperar sus detalles, procesar información y realizar una primera clasificación mediante palabras clave y códigos de productos.
+
+### Componentes implementados
+
+- Conexión con la API de Mercado Público mediante ticket de acceso.
+- Consulta de licitaciones por fecha y código.
+- Registro diario de solicitudes exitosas y fallidas.
+- Reintentos ante determinados errores HTTP.
+- Extracción de información general de las licitaciones.
+- Obtención y almacenamiento de detalles en archivos JSON.
+- Implementación inicial de caché para evitar descargas repetidas.
+- Filtrado experimental mediante palabras clave y prefijos de códigos de productos.
+- Creación de un catálogo local de rubros con 1.795 códigos únicos.
+- Implementación de funciones para buscar rubros por código, prefijo y nombre.
+- Validación estructural y pruebas del módulo de catálogo.
+
+### Problemas y aspectos pendientes identificados
+
+- Definir una estrategia de actualización de los registros almacenados en caché.
+- Validar completamente los datos recuperados desde archivos JSON.
+- Incorporar deduplicación explícita de licitaciones.
+- Revisar la gestión de registros que no pudieron descargarse.
+- Separar la ubicación del organismo comprador del lugar de ejecución.
+- Ampliar los filtros de monto para contemplar rangos y datos desconocidos.
+- Integrar el catálogo de rubros con el sistema de clasificación.
+- Mejorar las reglas de clasificación para evitar depender exclusivamente de coincidencias de palabras.
+- Incorporar el tratamiento de palabras de revisión en la clasificación.
+
+### Etapa actual
+
+El proyecto se encuentra en la **Etapa 1: Consolidación de la base actual**.
+
+La etapa 2 tiene un primer componente preparatorio implementado: el catálogo local de rubros. Sin embargo, todavía no se ha desarrollado el perfil empresarial configurable.
+
+Las etapas de análisis documental, evaluación de requisitos, generación de informes y notificaciones todavía no se han implementado.
+
+### Próximo objetivo
+
+Completar la consolidación de la obtención, almacenamiento y procesamiento de licitaciones antes de integrar el catálogo de rubros con las reglas de clasificación y comenzar el diseño técnico del perfil empresarial.
+
+
+### Actualización y reevaluación de licitaciones
