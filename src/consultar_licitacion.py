@@ -11,6 +11,7 @@ from contador import cargar_contador, guardar_contador, registrar_solicitud
 from filtros import coincide_rubro, coincidencias
 from api import consultar_licitacion, consultar_licitaciones_por_fecha
 from validacion import extraer_informacion, procesar_licitaciones
+from perfiles import cargar_perfil
 
 
 
@@ -148,34 +149,7 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
 
 
 
-PERFIL = {
-    "nombre": "Build.it",
-    "palabras_clave": [
-        "cocina",
-        "mueble",
-        "mobiliario",
-        "terminacion",
-        "mantencion de inmuebles",
-    ],
-
-        "palabras_duda": [
-        "conservacion",
-        "reparacion",
-        "habilitacion",
-        "remodelacion",
-    ],
-
-    "prefijos": [
-        "561017",  # Muebles de oficina
-        "561115",  # Estaciones de trabajo y muebles para oficina
-        "561117",  # Muebles, escritorios y sistemas no modulares
-        "561118",  # Muebles independientes
-        "301619",  # Carpintería de terminaciones
-        "721016",  # Revestimientos de techos, paredes o metalistería
-        "721019",  # Acabados de interiores
-    ],
-}
-
+PERFIL = cargar_perfil("Build.it")
 
 
 
