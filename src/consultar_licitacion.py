@@ -473,8 +473,44 @@ def _procesar_respuesta_detalle(
         "api": resp_api,
     }
 
+def _tiene_antecedente_http_500(registro):
+    """Indica si la licitación arrastra un HTTP 500 no resuelto en errores_pendientes."""
+    if not isinstance(registro, dict):
+        return False
 
-def _actualizar_umbrales(item, timeouts_consecutivos, errores_servidor_consecutivos):
+    ep = registro.get("errores_pendientes")
+    if not isinstance(ep, dict):
+        return False
+
+    if ep.get("estado_actualizacion") == "resuelto":
+        return False
+
+    def _es_http_500(evento):
+        if not isinstance(evento, dict):
+            return False
+        meta = evento.get("metadatos")
+        return isinstance(meta, dict) and meta.get("codigo_http") == 500
+
+    if _es_http_500(ep.get("ultimo_error")):
+        return True
+
+    historial = ep.get("historial")
+    if isinstance(historial, list):
+        for evento in reversed(historial):
+            if isinstance(evento, dict) and evento.get("estado_actualizacion") == "resuelto":
+                break
+            if _es_http_500(evento):
+                return True
+
+    return False
+
+
+def _actualizar_umbrales(
+    item,
+    timeouts_consecutivos,
+    errores_servidor_consecutivos,
+    tiene_antecedente_500=False,
+):
     """Evalúa umbrales entre licitaciones distintas y bandera detener de api.py."""
     resp_api = item.get("api")
     if resp_api is None:
@@ -498,14 +534,22 @@ def _actualizar_umbrales(item, timeouts_consecutivos, errores_servidor_consecuti
                 f"Se detuvo la ejecución tras {MAX_TIMEOUTS_CONSECUTIVOS} timeouts consecutivos entre licitaciones distintas.",
             )
     elif tipo_err == "servidor":
-        errores_servidor_consecutivos += 1
+        codigo_http = resp_api.get("codigo_http")
         timeouts_consecutivos = 0
-        if errores_servidor_consecutivos >= MAX_ERRORES_SERVIDOR_CONSECUTIVOS:
-            return (
-                timeouts_consecutivos,
-                errores_servidor_consecutivos,
-                f"Se detuvo la ejecución tras {MAX_ERRORES_SERVIDOR_CONSECUTIVOS} errores de servidor (5xx) consecutivos entre licitaciones distintas.",
+        if codigo_http == 500:
+            excluir = tiene_antecedente_500 or api.es_error_500_no_reintentable(
+                codigo_http,
+                resp_api.get("codigo_api"),
+                resp_api.get("mensaje_api"),
             )
+            if not excluir:
+                errores_servidor_consecutivos += 1
+                if errores_servidor_consecutivos >= MAX_ERRORES_SERVIDOR_CONSECUTIVOS:
+                    return (
+                        timeouts_consecutivos,
+                        errores_servidor_consecutivos,
+                        f"Se detuvo la ejecución tras {MAX_ERRORES_SERVIDOR_CONSECUTIVOS} errores HTTP 500 consecutivos entre licitaciones distintas.",
+                    )
     elif tipo_err != "limite_diario":
         timeouts_consecutivos = 0
         errores_servidor_consecutivos = 0
@@ -615,9 +659,12 @@ def ejecutar_diario(
     licitaciones_lista = val_lista["licitaciones"]
     resumen["lista_total"] = len(licitaciones_lista)
 
-    # 2. Filtrar publicadas (CodigoEstado == 5) y separar colas según Regla B
+# 2. Filtrar publicadas (CodigoEstado == 5) y separar colas según Regla B
+    #    (en cada grupo: primero sin antecedentes HTTP 500, al final con antecedentes)
     cola_prioritaria = []
+    cola_prioritaria_500 = []
     cola_ordinaria = []
+    cola_ordinaria_500 = []
 
     for entry in licitaciones_lista:
         if entry["codigo_estado"] != CODIGO_ESTADO_PUBLICADA:
@@ -627,6 +674,9 @@ def ejecutar_diario(
         codigo = entry["codigo"]
         try:
             tipo = _clasificar_prioridad_detalle(codigo, perfil, carpeta, ahora_dt)
+            # Reemplazar <FUNCION_CARGAR> por la función real de almacenamiento.py
+            registro = almacenamiento.obtener_licitacion(codigo, carpeta=carpeta)
+            tiene_500 = _tiene_antecedente_http_500(registro)   
         except almacenamiento.ErrorAlmacenamiento as error:
             _registrar_resultado_en_resumen(
                 resumen,
@@ -641,23 +691,27 @@ def ejecutar_diario(
             continue
 
         if tipo == "prioritaria":
-            cola_prioritaria.append(codigo)
+            (cola_prioritaria_500 if tiene_500 else cola_prioritaria).append(codigo)
         else:
-            cola_ordinaria.append(codigo)
+            (cola_ordinaria_500 if tiene_500 else cola_ordinaria).append(codigo)
 
-    resumen["cola_prioritaria"] = len(cola_prioritaria)
-    resumen["cola_ordinaria"] = len(cola_ordinaria)
+    resumen["cola_prioritaria"] = len(cola_prioritaria) + len(cola_prioritaria_500)
+    resumen["cola_ordinaria"] = len(cola_ordinaria) + len(cola_ordinaria_500)
 
     # 3. Ejecutar primero prioritarias y después ordinarias
+    #    (dejando las que tienen antecedentes HTTP 500 al final de cada grupo)
     timeouts_consecutivos = 0
     errores_servidor_consecutivos = 0
     ordinarias_agotadas = False
 
-    cola_total = [("prioritaria", c) for c in cola_prioritaria] + [
-        ("ordinaria", c) for c in cola_ordinaria
-    ]
+    cola_total = (
+        [("prioritaria", c, False) for c in cola_prioritaria]
+        + [("prioritaria", c, True) for c in cola_prioritaria_500]
+        + [("ordinaria", c, False) for c in cola_ordinaria]
+        + [("ordinaria", c, True) for c in cola_ordinaria_500]
+    )
 
-    for tipo_consulta, codigo in cola_total:
+    for tipo_consulta, codigo, tiene_antecedente_500 in cola_total:
         if tipo_consulta == "ordinaria" and ordinarias_agotadas:
             resumen["omitidas_limite"] += 1
             continue
@@ -693,7 +747,10 @@ def ejecutar_diario(
             errores_servidor_consecutivos,
             motivo_stop,
         ) = _actualizar_umbrales(
-            item, timeouts_consecutivos, errores_servidor_consecutivos
+            item,
+            timeouts_consecutivos,
+            errores_servidor_consecutivos,
+            tiene_antecedente_500=tiene_antecedente_500,
         )
 
         if motivo_stop:

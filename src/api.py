@@ -158,6 +158,15 @@ def _extraer_info_api(respuesta, ticket):
 
     return _redactar_texto(codigo_api, ticket), mensaje_api
 
+def es_error_500_no_reintentable(codigo_http, codigo_api, mensaje_api):
+    """Detecta HTTP 500 SQL no transitorio (codigo_api 10000 por truncamiento)."""
+    if codigo_http != 500:
+        return False
+    if str(codigo_api if codigo_api is not None else "").strip() != "10000":
+        return False
+    texto = str(mensaje_api if mensaje_api is not None else "").lower()
+    return "string or binary data would be truncated" in texto
+
 
 def _calcular_espera_429(headers):
     if not headers:
@@ -381,6 +390,23 @@ def _ejecutar_consulta(
                     mensaje_api=mensaje_api,
                     detener=False,
                     mensaje=f"Límite HTTP 429 persistente después de {intentos} intento(s).",
+                )
+
+            if es_error_500_no_reintentable(estado, codigo_api, mensaje_api):
+                return _respuesta_uniforme(
+                    resultado="error",
+                    consulta=consulta,
+                    intentos=intentos,
+                    ticket=ticket_activo,
+                    tipo_error="servidor",
+                    codigo_http=estado,
+                    codigo_api=codigo_api,
+                    mensaje_api=mensaje_api,
+                    detener=False,
+                    mensaje=(
+                        f"Error no transitorio HTTP {estado} (código API {codigo_api}): "
+                        f"no se reintenta en esta ejecución."
+                    ),
                 )
 
             if estado in CODIGOS_SERVIDOR_REINTENTABLES:
