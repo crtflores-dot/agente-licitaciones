@@ -1,84 +1,13 @@
-import os
 import sys
-import requests
-import json
 import time
 from datetime import date, timedelta
-import re
-import unicodedata
 
-from contador import cargar_contador, guardar_contador, registrar_solicitud
+from contador import cargar_contador, guardar_contador
 from filtros import coincide_rubro, coincidencias
 from api import consultar_licitacion, consultar_licitaciones_por_fecha
-from validacion import extraer_informacion, procesar_licitaciones
+from validacion import procesar_licitaciones
 from perfiles import cargar_perfil
 from almacenamiento import guardar_licitacion, leer_licitacion
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def filtrar_por_comuna(licitaciones, comuna):
-
-    licitaciones_filtradas = []
-
-    if not isinstance(comuna, str):
-        return licitaciones_filtradas
-
-    for licitacion in licitaciones:
-
-        comuna_licitacion = licitacion.get("comuna")
-
-        if not isinstance(comuna_licitacion, str):
-            continue
-
-        if comuna_licitacion.strip().lower() == comuna.strip().lower():
-
-            licitaciones_filtradas.append(licitacion)
-
-    return licitaciones_filtradas
-
-
-def filtrar_licitaciones(licitaciones, comuna, monto_maximo):
-
-    licitaciones_filtradas = []
-
-    if not isinstance(comuna, str):
-        return licitaciones_filtradas
-
-    for licitacion in licitaciones:
-
-        comuna_licitacion = licitacion.get("comuna")
-        monto = licitacion.get("monto")
-        moneda = licitacion.get("moneda")
-
-
-        if moneda != "CLP":
-            continue
-
-        if not isinstance(comuna_licitacion, str):
-            continue
-
-        if not isinstance(monto, (int, float)) or isinstance(monto, bool):
-            continue
-
-        if (comuna_licitacion.strip().lower() == comuna.strip().lower()
-                and monto <= monto_maximo):
-
-            licitaciones_filtradas.append(licitacion)
-
-    return licitaciones_filtradas
-
-
 
 
 
