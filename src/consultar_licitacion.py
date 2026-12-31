@@ -12,6 +12,7 @@ from filtros import coincide_rubro, coincidencias
 from api import consultar_licitacion, consultar_licitaciones_por_fecha
 from validacion import extraer_informacion, procesar_licitaciones
 from perfiles import cargar_perfil
+from almacenamiento import guardar_licitacion, leer_licitacion
 
 
 
@@ -83,17 +84,6 @@ def filtrar_licitaciones(licitaciones, comuna, monto_maximo):
 
 def obtener_detalles_por_fecha(fecha, maximo=20):
 
-    ruta = os.path.join("data", f"detalles_{fecha}.json")
-
-    try:
-        with open(ruta, "r", encoding="utf-8") as archivo:
-            cache = json.load(archivo)
-    except (FileNotFoundError, json.JSONDecodeError):
-        cache = {}
-
-    if not isinstance(cache, dict):
-        cache = {}
-
     licitaciones = consultar_licitaciones_por_fecha(fecha)
 
     if licitaciones is None:
@@ -109,7 +99,10 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
     )
 
     seleccion = publicadas[:maximo]
-    guardadas = sum(1 for l in seleccion if l.get("CodigoExterno") in cache)
+    guardadas = sum(
+        1 for l in seleccion
+        if leer_licitacion(l.get("CodigoExterno")) is not None
+    )
 
     print("Publicadas en la lista:", len(publicadas))
     print("A revisar:", len(seleccion), "| ya descargadas:", guardadas)
@@ -123,26 +116,20 @@ def obtener_detalles_por_fecha(fecha, maximo=20):
         if not codigo:
             continue
 
-        if codigo not in cache:
+        datos = leer_licitacion(codigo)
+
+        if datos is None:
             print(f"Descargando {numero} de {len(seleccion)}: {codigo}")
-            resultado = consultar_licitacion(codigo)
+            datos = consultar_licitacion(codigo)
             time.sleep(3)
 
-            if not resultado:
+            if not datos:
                 print("No se pudieron obtener los detalles de:", codigo)
                 continue
 
-            cache[codigo] = resultado
-            os.makedirs("data", exist_ok=True)
+            guardar_licitacion(codigo, datos)
 
-            # Se escribe aparte y luego se reemplaza: si cortas el
-            # programa, el archivo anterior no queda dañado
-            with open(ruta + ".tmp", "w", encoding="utf-8") as archivo:
-                json.dump(cache, archivo, ensure_ascii=False)
-
-            os.replace(ruta + ".tmp", ruta)
-
-        detalles.extend(cache[codigo])
+        detalles.extend(datos)
 
     return detalles
 
